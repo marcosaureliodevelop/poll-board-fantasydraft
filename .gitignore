@@ -1,0 +1,38 @@
+# Laravel / PHP
+/backend/.env
+/backend/.env.example
+/backend/vendor/
+/backend/node_modules/
+/backend/.phpunit.result.cache
+/backend/bootstrap/cache/*
+!/backend/bootstrap/cache/.gitignore
+/backend/storage/*.key
+/backend/storage/logs/*
+!/backend/storage/logs/.gitignore
+/backend/storage/framework/cache/*
+!/backend/storage/framework/cache/data/
+/backend/storage/framework/cache/data/*
+!/backend/storage/framework/cache/data/.gitignore
+/backend/storage/framework/sessions/*
+!/backend/storage/framework/sessions/.gitignore
+/backend/storage/framework/views/*
+!/backend/storage/framework/views/.gitignore
+
+# React / Vite
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.env
+/frontend/.env.local
+/frontend/.env.example
+
+# Node WebSocket relay
+/realtime/node_modules/
+/realtime/.env
+/realtime/.env.example
+/realtime/npm-debug.log*
+
+# Editor and operating-system files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

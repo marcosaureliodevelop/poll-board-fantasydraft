@@ -1,0 +1,37 @@
+.indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dot {
+  width: 0.52rem;
+  height: 0.52rem;
+  border-radius: 50%;
+  background: #a4acbc;
+}
+
+.connected .dot {
+  background: var(--success);
+  box-shadow: 0 0 0 0.22rem rgb(33 175 119 / 15%);
+}
+
+.connecting .dot,
+.reconnecting .dot {
+  background: var(--warning);
+  animation: pulse 1.4s infinite ease-in-out;
+}
+
+@keyframes pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (max-width: 520px) {
+  .indicator > span:last-child {
+    display: none;
+  }
+}

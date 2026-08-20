@@ -1,0 +1,31 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: 0.78rem 0.9rem 0.78rem 1rem;
+  border: 1px solid #f0c6c2;
+  border-radius: 0.75rem;
+  background: #fff5f4;
+  color: #9f3027;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.banner button {
+  flex: 0 0 auto;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.banner button:hover {
+  background: rgb(159 48 39 / 8%);
+}

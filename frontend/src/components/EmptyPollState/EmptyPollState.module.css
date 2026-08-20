@@ -1,0 +1,38 @@
+.empty {
+  display: grid;
+  min-height: 26rem;
+  place-content: center;
+  justify-items: center;
+  padding: 2rem;
+  border: 1px dashed #c8d1e3;
+  border-radius: var(--radius-large);
+  background: rgb(255 255 255 / 45%);
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.icon {
+  display: grid;
+  width: 3.4rem;
+  height: 3.4rem;
+  place-items: center;
+  margin-bottom: 0.9rem;
+  border-radius: 1rem;
+  background: var(--brand-subtle);
+  color: var(--brand);
+  font-size: 2.1rem;
+}
+
+.empty h2 {
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: 1.2rem;
+  letter-spacing: -0.025em;
+}
+
+.empty p {
+  max-width: 24rem;
+  margin: 0.55rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}

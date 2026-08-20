@@ -1,0 +1,169 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Poll;
+use App\Models\PollOption;
+use App\Models\User;
+use App\Models\Vote;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Support\Facades\Http;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class PollApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set('services.realtime.webhook_url', null);
+    }
+
+    public function test_all_poll_api_routes_require_sanctum_authentication(): void
+    {
+        $poll = Poll::factory()->create();
+
+        $this->getJson("/api/polls/{$poll->id}")->assertUnauthorized();
+        $this->postJson('/api/polls', [])->assertUnauthorized();
+        $this->postJson("/api/polls/{$poll->id}/vote", [])->assertUnauthorized();
+    }
+
+    public function test_an_authenticated_user_can_create_a_poll_with_a_direct_json_response(): void
+    {
+        $user = User::factory()->create();
+        $token = $user->createToken('feature-test')->plainTextToken;
+
+        $response = $this->withToken($token)->postJson('/api/polls', [
+            'title' => 'Qual linguagem você prefere?',
+            'options' => [
+                ['label' => 'PHP'],
+                ['label' => 'JavaScript'],
+            ],
+        ]);
+
+        $response
+            ->assertCreated()
+            ->assertJsonPath('title', 'Qual linguagem você prefere?')
+            ->assertJsonPath('results_version', 0)
+            ->assertJsonPath('options.0.label', 'PHP')
+            ->assertJsonPath('options.0.votes_count', 0)
+            ->assertJsonMissingPath('data');
+
+        $this->assertDatabaseHas('polls', ['title' => 'Qual linguagem você prefere?']);
+        $this->assertDatabaseCount('poll_options', 2);
+    }
+
+    public function test_an_authenticated_user_can_fetch_a_poll_with_its_current_totals(): void
+    {
+        $poll = Poll::factory()->create(['title' => 'Enquete carregada']);
+        $option = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'label' => 'Opção A',
+            'position' => 1,
+        ]);
+        $voter = User::factory()->create();
+        Vote::query()->create([
+            'poll_id' => $poll->id,
+            'poll_option_id' => $option->id,
+            'user_id' => $voter->id,
+        ]);
+
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->getJson("/api/polls/{$poll->id}")
+            ->assertOk()
+            ->assertJsonPath('id', $poll->id)
+            ->assertJsonPath('title', 'Enquete carregada')
+            ->assertJsonPath('results_version', 0)
+            ->assertJsonPath('options.0.id', $option->id)
+            ->assertJsonPath('options.0.votes_count', 1)
+            ->assertJsonMissingPath('data');
+    }
+
+    public function test_each_vote_updates_the_snapshot_and_is_counted_independently(): void
+    {
+        $poll = Poll::factory()->create();
+        $php = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'label' => 'PHP',
+            'position' => 1,
+        ]);
+        $javascript = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'label' => 'JavaScript',
+            'position' => 2,
+        ]);
+
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $php->id])
+            ->assertOk()
+            ->assertJsonPath('id', $poll->id)
+            ->assertJsonPath('results_version', 1)
+            ->assertJsonPath('options.0.votes_count', 1)
+            ->assertJsonPath('options.1.votes_count', 0);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $javascript->id])
+            ->assertOk()
+            ->assertJsonPath('results_version', 2)
+            ->assertJsonPath('options.0.votes_count', 1)
+            ->assertJsonPath('options.1.votes_count', 1);
+
+        $this->assertDatabaseCount('votes', 2);
+        $this->assertDatabaseHas('votes', [
+            'poll_id' => $poll->id,
+            'poll_option_id' => $php->id,
+        ]);
+        $this->assertDatabaseHas('votes', [
+            'poll_id' => $poll->id,
+            'poll_option_id' => $javascript->id,
+        ]);
+    }
+
+    public function test_a_vote_forwards_the_complete_versioned_snapshot_to_the_websocket_relay(): void
+    {
+        $poll = Poll::factory()->create();
+        $option = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'position' => 1,
+        ]);
+
+        config()->set('services.realtime.webhook_url', 'http://realtime.test/events/poll-updated');
+        config()->set('services.realtime.token', 'relay-secret');
+        Http::fake([
+            'http://realtime.test/events/poll-updated' => Http::response(['delivered' => 1], 202),
+        ]);
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $option->id])
+            ->assertOk()
+            ->assertJsonPath('results_version', 1);
+
+        Http::assertSent(function (ClientRequest $request) use ($poll, $option): bool {
+            return $request->method() === 'POST'
+                && $request->url() === 'http://realtime.test/events/poll-updated'
+                && $request->hasHeader('Authorization', 'Bearer relay-secret')
+                && $request['poll_id'] === $poll->id
+                && $request['poll']['id'] === $poll->id
+                && $request['poll']['results_version'] === 1
+                && $request['poll']['options'][0]['id'] === $option->id
+                && $request['poll']['options'][0]['votes_count'] === 1;
+        });
+    }
+
+    public function test_a_vote_cannot_target_an_option_from_a_different_poll(): void
+    {
+        $poll = Poll::factory()->create();
+        $otherOption = PollOption::factory()->create();
+
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $otherOption->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('option_id');
+    }
+}
