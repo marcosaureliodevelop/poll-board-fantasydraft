@@ -32,13 +32,35 @@ describe('PollCard', () => {
     expect(onVote).toHaveBeenCalledWith(1);
   });
 
-  it('shows a closed poll as read-only', () => {
+  it('disables every option after this browser has voted', () => {
     render(
       <PollCard
         isVoting={false}
         onVote={jest.fn()}
         poll={{
           id: 9,
+          title: 'Question with a vote',
+          voted_option_ids: [1],
+          options: [
+            { id: 1, label: 'PHP', votes_count: 1 },
+            { id: 2, label: 'JavaScript', votes_count: 0 },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /PHP.*voto registrado/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /JavaScript.*já votou nesta enquete/i })).toBeDisabled();
+    expect(screen.getByText(/Seu voto foi registrado/)).toBeInTheDocument();
+  });
+
+  it('shows a closed poll as read-only', () => {
+    render(
+      <PollCard
+        isVoting={false}
+        onVote={jest.fn()}
+        poll={{
+          id: 10,
           title: 'Closed question',
           is_closed: true,
           closes_at: '2026-01-01T12:00:00.000Z',

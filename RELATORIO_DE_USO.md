@@ -138,3 +138,10 @@ O Laravel também valida o prazo no servidor e não aceita votos tardios. O serv
 Para acompanhar esse serviço:
 
     docker compose logs -f scheduler
+
+
+## Votos duplicados
+
+Cada navegador possui uma identidade anônima local. Depois de votar em uma opção, todas as opções da enquete ficam desabilitadas nessa tela e uma nova tentativa de voto é recusada pela API.
+
+Abra uma janela anônima ou use outro navegador para simular outra pessoa: ela receberá uma identidade diferente e poderá votar normalmente. Apagar os dados do site também cria uma nova identidade, pois o projeto não possui login/cadastro.

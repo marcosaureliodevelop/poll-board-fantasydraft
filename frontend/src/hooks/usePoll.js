@@ -34,6 +34,36 @@ function hasComparableVersion(currentPoll, nextPoll) {
   return resultsVersion(currentPoll) !== null && resultsVersion(nextPoll) !== null;
 }
 
+function hasVoterState(poll) {
+  return Array.isArray(poll?.voted_option_ids);
+}
+
+function votedOptionIds(poll) {
+  return hasVoterState(poll)
+    ? poll.voted_option_ids.map(Number).filter(Number.isSafeInteger).sort((left, right) => left - right)
+    : [];
+}
+
+function hasSameVoterState(currentPoll, nextPoll) {
+  const currentIds = votedOptionIds(currentPoll);
+  const nextIds = votedOptionIds(nextPoll);
+
+  return currentIds.length === nextIds.length
+    && currentIds.every((optionId, index) => optionId === nextIds[index]);
+}
+
+function mergeVoterState(currentPoll, nextPoll) {
+  if (!hasVoterState(nextPoll) && hasVoterState(currentPoll)) {
+    return { ...nextPoll, voted_option_ids: currentPoll.voted_option_ids };
+  }
+
+  return nextPoll;
+}
+
+function hasChangedVoterState(currentPoll, nextPoll) {
+  return hasVoterState(nextPoll) && (!hasVoterState(currentPoll) || !hasSameVoterState(currentPoll, nextPoll));
+}
+
 export function usePoll() {
   const [poll, setPoll] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -50,28 +80,43 @@ export function usePoll() {
   const clearError = useCallback(() => setError(null), []);
 
   const commitPoll = useCallback((nextPoll, { allowDifferentPoll = false } = {}) => {
-    const nextPollId = normalizePollId(nextPoll?.id);
     const currentPoll = pollRef.current;
+    const candidatePoll = mergeVoterState(currentPoll, nextPoll);
+    const nextPollId = normalizePollId(candidatePoll?.id);
     const isSamePoll = currentPoll && Number(currentPoll.id) === nextPollId;
+    const hasNewVoterState = isSamePoll && hasChangedVoterState(currentPoll, candidatePoll);
 
     if (!nextPollId || (currentPoll && !isSamePoll && !allowDifferentPoll)) {
       return false;
     }
 
-    if (isSamePoll && isOlderSnapshot(currentPoll, nextPoll)) {
-      return false;
+    if (isSamePoll && isOlderSnapshot(currentPoll, candidatePoll)) {
+      // A response carrying the caller's just-recorded vote can arrive after a
+      // newer generic WebSocket update. Keep the newer totals while retaining
+      // the caller-specific disabled option.
+      if (!hasNewVoterState) {
+        return false;
+      }
+
+      const pollWithCurrentTotals = {
+        ...currentPoll,
+        voted_option_ids: candidatePoll.voted_option_ids,
+      };
+      dataRevision.current += 1;
+      pollRef.current = pollWithCurrentTotals;
+      setPoll(pollWithCurrentTotals);
+      return true;
     }
 
-    // Delivery is at-least-once, so a duplicate WS payload must not make an
-    // in-flight vote response look stale. Payloads without a version retain the
-    // previous replacement behavior for backwards compatibility.
-    if (isSamePoll && isSameVersion(currentPoll, nextPoll)) {
+    // Delivery is at-least-once, but a same-version REST response may still add
+    // viewer-specific state after the generic WebSocket event was received.
+    if (isSamePoll && isSameVersion(currentPoll, candidatePoll) && !hasNewVoterState) {
       return false;
     }
 
     dataRevision.current += 1;
-    pollRef.current = nextPoll;
-    setPoll(nextPoll);
+    pollRef.current = candidatePoll;
+    setPoll(candidatePoll);
     return true;
   }, []);
 

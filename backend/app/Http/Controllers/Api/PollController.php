@@ -10,7 +10,9 @@ use App\Models\Vote;
 use App\Services\PollPayload;
 use App\Services\PollUpdatedNotifier;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class PollController extends Controller
@@ -48,17 +50,21 @@ class PollController extends Controller
         return response()->json($this->pollPayload->toArray($poll), 201);
     }
 
-    public function show(Poll $poll): JsonResponse
+    public function show(Poll $poll, Request $request): JsonResponse
     {
-        return response()->json($this->pollPayload->toArray($poll));
+        return response()->json($this->pollPayload->toArray(
+            $poll,
+            $this->optionalVoterKey($request),
+        ));
     }
 
     public function vote(VoteRequest $request, Poll $poll): JsonResponse
     {
         $validated = $request->validated();
+        $voterKey = $request->voterKey();
 
-        $voteOutcome = DB::transaction(function () use ($poll, $validated, $request): array {
-            // The row lock protects vote totals and the monotonic results version.
+        $voteOutcome = DB::transaction(function () use ($poll, $validated, $request, $voterKey): array {
+            // The row lock protects vote totals, duplicate checks and the monotonic version.
             $lockedPoll = Poll::query()->lockForUpdate()->findOrFail($poll->getKey());
 
             if ($lockedPoll->isClosed()) {
@@ -86,10 +92,22 @@ class PollController extends Controller
                 ]);
             }
 
+            $alreadyVoted = Vote::query()
+                ->where('poll_id', $lockedPoll->getKey())
+                ->where('voter_key', $voterKey)
+                ->exists();
+
+            if ($alreadyVoted) {
+                throw ValidationException::withMessages([
+                    'poll' => ['Você já votou nesta enquete.'],
+                ]);
+            }
+
             Vote::query()->create([
                 'poll_id' => $lockedPoll->getKey(),
                 'poll_option_id' => $option->getKey(),
                 'user_id' => $request->user()->getAuthIdentifier(),
+                'voter_key' => $voterKey,
             ]);
 
             $lockedPoll->increment('results_version');
@@ -103,10 +121,10 @@ class PollController extends Controller
 
         /** @var Poll $updatedPoll */
         $updatedPoll = $voteOutcome['poll'];
-        $payload = $this->pollPayload->toArray($updatedPoll);
+        $broadcastPayload = $this->pollPayload->toArray($updatedPoll);
 
         if ($voteOutcome['was_closed_now']) {
-            $this->pollUpdatedNotifier->notify($payload);
+            $this->pollUpdatedNotifier->notify($broadcastPayload);
         }
 
         if ($voteOutcome['is_closed']) {
@@ -115,9 +133,16 @@ class PollController extends Controller
             ]);
         }
 
-        // A relay failure must not roll back a valid vote; it is logged by the notifier instead.
-        $this->pollUpdatedNotifier->notify($payload);
+        // The WebSocket snapshot never contains a browser-specific voter key.
+        $this->pollUpdatedNotifier->notify($broadcastPayload);
 
-        return response()->json($payload);
+        return response()->json($this->pollPayload->toArray($updatedPoll, $voterKey));
+    }
+
+    private function optionalVoterKey(Request $request): ?string
+    {
+        $voterKey = $request->header('X-Voter-Id');
+
+        return is_string($voterKey) && Str::isUuid($voterKey) ? $voterKey : null;
     }
 }

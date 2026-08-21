@@ -25,6 +25,8 @@ function formatTimeRemaining(closesAt, now) {
 export function PollCard({ poll, isVoting, onVote }) {
   const [now, setNow] = useState(() => Date.now());
   const totalVotes = poll.options.reduce((total, option) => total + Number(option.votes_count ?? 0), 0);
+  const votedOptionIds = new Set((poll.voted_option_ids ?? []).map(Number));
+  const hasVoted = votedOptionIds.size > 0;
   const hasDeadline = Boolean(poll.closes_at);
   const isClosed = Boolean(poll.is_closed) || (hasDeadline && new Date(poll.closes_at).getTime() <= now);
 
@@ -45,7 +47,9 @@ export function PollCard({ poll, isVoting, onVote }) {
       <p className={styles.instruction}>
         {isClosed
           ? 'Esta enquete foi encerrada. Os resultados abaixo são finais.'
-          : 'Escolha uma opção para votar. Os resultados mudam para todos na hora.'}
+          : hasVoted
+            ? 'Seu voto foi registrado. Você pode acompanhar os resultados em tempo real.'
+            : 'Escolha uma opção para votar. Cada navegador pode votar uma única vez nesta enquete.'}
       </p>
 
       <ul className={styles.options} aria-label="Opções da enquete">
@@ -60,6 +64,8 @@ export function PollCard({ poll, isVoting, onVote }) {
               percentage={percentage}
               isVoting={isVoting}
               isClosed={isClosed}
+              hasVoted={hasVoted}
+              isSelectedByVoter={votedOptionIds.has(Number(option.id))}
               onVote={onVote}
             />
           );

@@ -11,7 +11,7 @@ class Vote extends Model
     use HasFactory;
 
     /** @var list<string> */
-    protected $fillable = ['poll_id', 'poll_option_id', 'user_id'];
+    protected $fillable = ['poll_id', 'poll_option_id', 'user_id', 'voter_key'];
 
     public function poll(): BelongsTo
     {

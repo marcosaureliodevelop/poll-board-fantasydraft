@@ -16,11 +16,14 @@ class PollApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const VOTER_KEY = 'd6f3ffbf-7c0a-4dea-b3da-3d7b1a9e844a';
+
     protected function setUp(): void
     {
         parent::setUp();
 
         config()->set('services.realtime.webhook_url', null);
+        $this->withHeader('X-Voter-Id', self::VOTER_KEY);
     }
 
     public function test_all_poll_api_routes_require_sanctum_authentication(): void
@@ -71,6 +74,7 @@ class PollApiTest extends TestCase
             'poll_id' => $poll->id,
             'poll_option_id' => $option->id,
             'user_id' => $voter->id,
+            'voter_key' => self::VOTER_KEY,
         ]);
 
         Sanctum::actingAs(User::factory()->create(), ['*']);
@@ -82,6 +86,7 @@ class PollApiTest extends TestCase
             ->assertJsonPath('results_version', 0)
             ->assertJsonPath('options.0.id', $option->id)
             ->assertJsonPath('options.0.votes_count', 1)
+            ->assertJsonPath('voted_option_ids.0', $option->id)
             ->assertJsonMissingPath('data');
     }
 
@@ -106,12 +111,15 @@ class PollApiTest extends TestCase
             ->assertJsonPath('id', $poll->id)
             ->assertJsonPath('results_version', 1)
             ->assertJsonPath('options.0.votes_count', 1)
+            ->assertJsonPath('voted_option_ids.0', $php->id)
             ->assertJsonPath('options.1.votes_count', 0);
 
-        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $javascript->id])
+        $this->withHeader('X-Voter-Id', 'ee79e1f0-1f77-41de-9c77-e7544d351601')
+            ->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $javascript->id])
             ->assertOk()
             ->assertJsonPath('results_version', 2)
             ->assertJsonPath('options.0.votes_count', 1)
+            ->assertJsonPath('voted_option_ids.0', $javascript->id)
             ->assertJsonPath('options.1.votes_count', 1);
 
         $this->assertDatabaseCount('votes', 2);
@@ -199,6 +207,59 @@ class PollApiTest extends TestCase
 
         $this->assertNotNull($poll->closed_at);
         $this->assertSame(1, $poll->results_version);
+    }
+
+
+    public function test_a_voter_cannot_vote_twice_in_the_same_poll(): void
+    {
+        $poll = Poll::factory()->create();
+        $php = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'position' => 1,
+        ]);
+        $javascript = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'position' => 2,
+        ]);
+
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $php->id])
+            ->assertOk()
+            ->assertJsonPath('voted_option_ids.0', $php->id);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $javascript->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('poll');
+
+        $this->assertDatabaseCount('votes', 1);
+        $this->assertDatabaseHas('votes', [
+            'poll_id' => $poll->id,
+            'poll_option_id' => $php->id,
+            'voter_key' => self::VOTER_KEY,
+        ]);
+    }
+
+
+    public function test_a_different_browser_identity_can_vote_for_the_same_option(): void
+    {
+        $poll = Poll::factory()->create();
+        $option = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'position' => 1,
+        ]);
+
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $option->id])
+            ->assertOk();
+
+        $this->withHeader('X-Voter-Id', 'ee79e1f0-1f77-41de-9c77-e7544d351601')
+            ->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $option->id])
+            ->assertOk()
+            ->assertJsonPath('options.0.votes_count', 2);
+
+        $this->assertDatabaseCount('votes', 2);
     }
 
 }

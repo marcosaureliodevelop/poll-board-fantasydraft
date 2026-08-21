@@ -20,6 +20,7 @@ class VoteFactory extends Factory
             'poll_id' => Poll::factory(),
             'poll_option_id' => PollOption::factory(),
             'user_id' => User::factory(),
+            'voter_key' => fake()->uuid(),
         ];
     }
 

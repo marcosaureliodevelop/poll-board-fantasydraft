@@ -1,9 +1,42 @@
 const apiBaseUrl = (import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api').replace(/\/$/, '');
+const VOTER_ID_STORAGE_KEY = 'poll-board.voter-id';
+
+function createVoterId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID();
+  }
+
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    const value = character === 'x' ? random : (random & 0x3) | 0x8;
+    return value.toString(16);
+  });
+}
+
+function getVoterId() {
+  try {
+    const storedVoterId = window.localStorage.getItem(VOTER_ID_STORAGE_KEY);
+
+    if (storedVoterId) {
+      return storedVoterId;
+    }
+
+    const voterId = createVoterId();
+    window.localStorage.setItem(VOTER_ID_STORAGE_KEY, voterId);
+    return voterId;
+  } catch {
+    // The fallback still lets the current page work if storage is unavailable.
+    return createVoterId();
+  }
+}
 
 function getAuthHeaders() {
   const token = import.meta.env.VITE_API_TOKEN;
 
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  return {
+    'X-Voter-Id': getVoterId(),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
 }
 
 async function parseResponse(response) {

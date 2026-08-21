@@ -337,3 +337,12 @@ Após atualizar o projeto, aplique a migration e recrie os serviços para inicia
 docker compose up --build -d
 docker compose exec backend php artisan migrate
 ```
+
+
+## Prevenção de votos duplicados
+
+Cada navegador recebe um identificador anônimo persistido em seu armazenamento local e o envia no cabeçalho \`X-Voter-Id\`. A API aceita somente um voto por **enquete + navegador**. Depois de votar, qualquer nova tentativa na mesma enquete retorna HTTP 422 e não altera o total.
+
+O snapshot REST inclui \`voted_option_ids\` apenas para o navegador que o solicitou. O relay WebSocket continua transmitindo apenas o retrato público dos totais, sem revelar escolhas de outras pessoas. Na interface, todas as opções ficam desabilitadas após o voto único até a enquete encerrar.
+
+> Como não há cadastro neste desafio, apagar o armazenamento do navegador ou usar uma janela anônima cria uma nova identidade local. Em produção, a garantia deve ser associada a uma conta autenticada.
