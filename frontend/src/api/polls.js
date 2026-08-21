@@ -4,11 +4,11 @@ export function fetchPoll(pollId) {
   return apiRequest(`/polls/${pollId}`);
 }
 
-export function createPoll({ title, options }) {
+export function createPoll({ title, options, durationMinutes }) {
   return apiRequest('/polls', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title, options }),
+    body: JSON.stringify({ title, options, duration_minutes: durationMinutes }),
   });
 }
 

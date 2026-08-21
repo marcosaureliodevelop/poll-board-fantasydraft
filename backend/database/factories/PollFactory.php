@@ -15,6 +15,7 @@ class PollFactory extends Factory
     {
         return [
             'title' => fake()->sentence(5),
+            'closes_at' => now()->addHour(),
         ];
     }
 }

@@ -1,10 +1,9 @@
+import { useEffect, useState } from 'react';
 import { PollOption } from '../PollOption/PollOption';
 import styles from './PollCard.module.css';
 
 function formatDate(value) {
-  if (!value) {
-    return null;
-  }
+  if (!value) return null;
 
   return new Intl.DateTimeFormat('pt-BR', {
     day: '2-digit',
@@ -14,17 +13,40 @@ function formatDate(value) {
   }).format(new Date(value));
 }
 
+function formatTimeRemaining(closesAt, now) {
+  const remainingSeconds = Math.max(0, Math.ceil((new Date(closesAt).getTime() - now) / 1000));
+
+  if (remainingSeconds === 0) return 'agora';
+  if (remainingSeconds >= 3600) return `${Math.ceil(remainingSeconds / 3600)} h`;
+  if (remainingSeconds >= 60) return `${Math.ceil(remainingSeconds / 60)} min`;
+  return `${remainingSeconds} s`;
+}
+
 export function PollCard({ poll, isVoting, onVote }) {
+  const [now, setNow] = useState(() => Date.now());
   const totalVotes = poll.options.reduce((total, option) => total + Number(option.votes_count ?? 0), 0);
+  const hasDeadline = Boolean(poll.closes_at);
+  const isClosed = Boolean(poll.is_closed) || (hasDeadline && new Date(poll.closes_at).getTime() <= now);
+
+  useEffect(() => {
+    if (!hasDeadline || isClosed) return undefined;
+
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [hasDeadline, isClosed]);
 
   return (
     <article className={styles.card} aria-labelledby={`poll-title-${poll.id}`}>
       <div className={styles.topline}>
-        <span className={styles.live}><span aria-hidden="true" /> AO VIVO</span>
+        <span className={isClosed ? styles.closed : styles.live}><span aria-hidden="true" /> {isClosed ? 'ENCERRADA' : 'AO VIVO'}</span>
         <span className={styles.code}>Código #{poll.id}</span>
       </div>
       <h2 id={`poll-title-${poll.id}`}>{poll.title}</h2>
-      <p className={styles.instruction}>Escolha uma opção para votar. Os resultados mudam para todos na hora.</p>
+      <p className={styles.instruction}>
+        {isClosed
+          ? 'Esta enquete foi encerrada. Os resultados abaixo são finais.'
+          : 'Escolha uma opção para votar. Os resultados mudam para todos na hora.'}
+      </p>
 
       <ul className={styles.options} aria-label="Opções da enquete">
         {poll.options.map((option) => {
@@ -37,6 +59,7 @@ export function PollCard({ poll, isVoting, onVote }) {
               option={{ ...option, votes_count: votes }}
               percentage={percentage}
               isVoting={isVoting}
+              isClosed={isClosed}
               onVote={onVote}
             />
           );
@@ -45,7 +68,9 @@ export function PollCard({ poll, isVoting, onVote }) {
 
       <footer className={styles.footer}>
         <strong>{totalVotes} {totalVotes === 1 ? 'voto' : 'votos'}</strong>
-        {formatDate(poll.created_at) && <span>Criada em {formatDate(poll.created_at)}</span>}
+        {isClosed && formatDate(poll.closed_at ?? poll.closes_at) && <span>Encerrada em {formatDate(poll.closed_at ?? poll.closes_at)}</span>}
+        {!isClosed && hasDeadline && <span>Encerra em {formatTimeRemaining(poll.closes_at, now)}</span>}
+        {!hasDeadline && formatDate(poll.created_at) && <span>Criada em {formatDate(poll.created_at)}</span>}
       </footer>
     </article>
   );

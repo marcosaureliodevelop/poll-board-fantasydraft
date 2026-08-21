@@ -18,6 +18,9 @@ class PollResource extends JsonResource
             'results_version' => $this->results_version,
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
+            'closes_at' => $this->closes_at?->toISOString(),
+            'closed_at' => $this->closed_at?->toISOString(),
+            'is_closed' => $this->isClosed(),
             'options' => $this->options
                 ->sortBy('position')
                 ->values()

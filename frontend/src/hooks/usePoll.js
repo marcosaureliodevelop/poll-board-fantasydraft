@@ -156,7 +156,7 @@ export function usePoll() {
     return requestSnapshot(pollId);
   }, [requestSnapshot]);
 
-  const submitNewPoll = useCallback(async ({ title, options }) => {
+  const submitNewPoll = useCallback(async ({ title, options, durationMinutes }) => {
     setIsCreating(true);
     setError(null);
 
@@ -169,6 +169,7 @@ export function usePoll() {
       const nextPoll = await createPoll({
         title,
         options: options.map((label) => ({ label })),
+        durationMinutes,
       });
 
       selectedPollIdRef.current = normalizePollId(nextPoll.id);

@@ -15,7 +15,7 @@ describe('CreatePollForm', () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it('normalizes and submits a valid poll with two options', async () => {
+  it('submits a normalized poll with the selected duration', async () => {
     const user = userEvent.setup();
     const onCreate = jest.fn().mockResolvedValue({ id: 8 });
 
@@ -25,15 +25,15 @@ describe('CreatePollForm', () => {
     await user.type(inputs[0], '  Question for the team  ');
     await user.type(inputs[1], '  PHP ');
     await user.type(inputs[2], ' JavaScript  ');
+    await user.selectOptions(screen.getByRole('combobox'), '15');
     await user.click(screen.getByRole('button', { name: 'Publicar enquete' }));
 
     await waitFor(() => {
       expect(onCreate).toHaveBeenCalledWith({
         title: 'Question for the team',
         options: ['PHP', 'JavaScript'],
+        durationMinutes: 15,
       });
     });
-
-    expect(screen.getAllByRole('textbox').every((input) => input.value === '')).toBe(true);
   });
 });

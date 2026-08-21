@@ -28,6 +28,7 @@ class PollController extends Controller
         $poll = DB::transaction(function () use ($validated): Poll {
             $poll = Poll::query()->create([
                 'title' => $validated['title'],
+                'closes_at' => now()->addMinutes($validated['duration_minutes']),
             ]);
 
             $options = array_values($validated['options']);
@@ -56,9 +57,24 @@ class PollController extends Controller
     {
         $validated = $request->validated();
 
-        $updatedPoll = DB::transaction(function () use ($poll, $validated, $request): Poll {
-            // The row lock protects the monotonically increasing results version.
+        $voteOutcome = DB::transaction(function () use ($poll, $validated, $request): array {
+            // The row lock protects vote totals and the monotonic results version.
             $lockedPoll = Poll::query()->lockForUpdate()->findOrFail($poll->getKey());
+
+            if ($lockedPoll->isClosed()) {
+                $wasClosedNow = false;
+
+                if ($lockedPoll->closed_at === null) {
+                    $lockedPoll->increment('results_version', 1, ['closed_at' => now()]);
+                    $wasClosedNow = true;
+                }
+
+                return [
+                    'poll' => $lockedPoll,
+                    'is_closed' => true,
+                    'was_closed_now' => $wasClosedNow,
+                ];
+            }
 
             $option = $lockedPoll->options()
                 ->whereKey($validated['option_id'])
@@ -78,10 +94,26 @@ class PollController extends Controller
 
             $lockedPoll->increment('results_version');
 
-            return $lockedPoll;
+            return [
+                'poll' => $lockedPoll,
+                'is_closed' => false,
+                'was_closed_now' => false,
+            ];
         });
 
+        /** @var Poll $updatedPoll */
+        $updatedPoll = $voteOutcome['poll'];
         $payload = $this->pollPayload->toArray($updatedPoll);
+
+        if ($voteOutcome['was_closed_now']) {
+            $this->pollUpdatedNotifier->notify($payload);
+        }
+
+        if ($voteOutcome['is_closed']) {
+            throw ValidationException::withMessages([
+                'poll' => ['Esta enquete foi encerrada e não aceita novos votos.'],
+            ]);
+        }
 
         // A relay failure must not roll back a valid vote; it is logged by the notifier instead.
         $this->pollUpdatedNotifier->notify($payload);

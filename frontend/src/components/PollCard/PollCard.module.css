@@ -35,7 +35,8 @@
   gap: 1rem;
 }
 
-.live {
+.live,
+.closed {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -45,12 +46,17 @@
   letter-spacing: 0.1em;
 }
 
-.live > span {
+.live > span,
+.closed > span {
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
   background: currentColor;
   box-shadow: 0 0 0 0.22rem rgb(33 175 119 / 14%);
+}
+
+.closed {
+  color: var(--danger);
 }
 
 .code {

@@ -44,7 +44,7 @@ Inicie todos os serviços:
     docker compose up --build -d
     docker compose ps
 
-Na primeira vez, a construção pode levar alguns minutos. O comando sobe quatro serviços:
+Na primeira vez, a construção pode levar alguns minutos. O comando sobe cinco serviços:
 
 | Serviço | Endereço | Função |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ A interface acompanha apenas uma enquete por vez. O indicador de conexão no top
 
 Acompanhar logs de todos os serviços:
 
-    docker compose logs -f backend frontend realtime
+    docker compose logs -f backend frontend realtime scheduler
 
 Executar os testes:
 
@@ -124,3 +124,17 @@ O último comando é destrutivo para os dados locais das enquetes.
 ## 8. Uso sem Docker
 
 O projeto também pode ser iniciado diretamente no Windows, mas exige PHP 8.3 com pdo_pgsql, pgsql e pdo_sqlite, Composer 2, PostgreSQL e Node.js 20 ou superior. O passo a passo completo desse modo alternativo permanece no README.md.
+
+
+## Encerramento automático de enquetes
+
+Na criação, selecione a duração desejada. A tela exibe a contagem regressiva; no término, os botões ficam desabilitados e a enquete passa para o estado **ENCERRADA**.
+
+O Laravel também valida o prazo no servidor e não aceita votos tardios. O serviço `scheduler`, iniciado pelo Docker Compose, confirma o encerramento no banco e envia o estado final pelo WebSocket para as demais abas. Depois desta atualização, execute:
+
+    docker compose up --build -d
+    docker compose exec backend php artisan migrate
+
+Para acompanhar esse serviço:
+
+    docker compose logs -f scheduler

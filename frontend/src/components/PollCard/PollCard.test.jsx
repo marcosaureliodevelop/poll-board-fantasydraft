@@ -31,4 +31,24 @@ describe('PollCard', () => {
 
     expect(onVote).toHaveBeenCalledWith(1);
   });
+
+  it('shows a closed poll as read-only', () => {
+    render(
+      <PollCard
+        isVoting={false}
+        onVote={jest.fn()}
+        poll={{
+          id: 9,
+          title: 'Closed question',
+          is_closed: true,
+          closes_at: '2026-01-01T12:00:00.000Z',
+          closed_at: '2026-01-01T12:00:00.000Z',
+          options: [{ id: 1, label: 'PHP', votes_count: 1 }],
+        }}
+      />,
+    );
+
+    expect(screen.getByText('ENCERRADA')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /PHP/ })).toBeDisabled();
+  });
 });

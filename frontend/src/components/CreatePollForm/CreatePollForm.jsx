@@ -3,6 +3,14 @@ import styles from './CreatePollForm.module.css';
 
 const INITIAL_OPTIONS = ['', ''];
 const MAX_OPTIONS = 10;
+const DURATION_OPTIONS = [
+  { value: '5', label: '5 minutos' },
+  { value: '15', label: '15 minutos' },
+  { value: '30', label: '30 minutos' },
+  { value: '60', label: '1 hora' },
+  { value: '180', label: '3 horas' },
+  { value: '1440', label: '1 dia' },
+];
 
 function newOptionKey() {
   return `${Date.now()}-${Math.random()}`;
@@ -10,6 +18,7 @@ function newOptionKey() {
 
 export function CreatePollForm({ isSubmitting, onCreate }) {
   const [title, setTitle] = useState('');
+  const [durationMinutes, setDurationMinutes] = useState('60');
   const [options, setOptions] = useState(() => INITIAL_OPTIONS.map((label) => ({ id: newOptionKey(), label })));
   const [formError, setFormError] = useState('');
 
@@ -50,10 +59,15 @@ export function CreatePollForm({ isSubmitting, onCreate }) {
     }
 
     setFormError('');
-    const poll = await onCreate({ title: normalizedTitle, options: normalizedOptions });
+    const poll = await onCreate({
+      title: normalizedTitle,
+      options: normalizedOptions,
+      durationMinutes: Number(durationMinutes),
+    });
 
     if (poll) {
       setTitle('');
+      setDurationMinutes('60');
       setOptions(INITIAL_OPTIONS.map((label) => ({ id: newOptionKey(), label })));
     }
   };
@@ -76,6 +90,19 @@ export function CreatePollForm({ isSubmitting, onCreate }) {
             maxLength="150"
             disabled={isSubmitting}
           />
+        </label>
+
+        <label className={styles.field}>
+          <span>Duração da enquete</span>
+          <select
+            value={durationMinutes}
+            onChange={(event) => setDurationMinutes(event.target.value)}
+            disabled={isSubmitting}
+          >
+            {DURATION_OPTIONS.map((duration) => (
+              <option key={duration.value} value={duration.value}>{duration.label}</option>
+            ))}
+          </select>
         </label>
 
         <fieldset className={styles.options}>

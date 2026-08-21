@@ -11,12 +11,20 @@ class Poll extends Model
     use HasFactory;
 
     /** @var list<string> */
-    protected $fillable = ['title'];
+    protected $fillable = ['title', 'closes_at'];
 
     /** @var array<string, string> */
     protected $casts = [
         'results_version' => 'integer',
+        'closes_at' => 'datetime',
+        'closed_at' => 'datetime',
     ];
+
+    public function isClosed(): bool
+    {
+        return $this->closed_at !== null
+            || ($this->closes_at !== null && $this->closes_at->isPast());
+    }
 
     public function options(): HasMany
     {

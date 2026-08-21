@@ -55,6 +55,7 @@
 }
 
 .field input,
+.field select,
 .optionField input {
   width: 100%;
   border: 1px solid var(--line-strong);
@@ -66,11 +67,13 @@
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.field input {
+.field input,
+.field select {
   padding: 0.76rem 0.85rem;
 }
 
 .field input:focus,
+.field select:focus,
 .optionField input:focus {
   border-color: var(--brand);
   box-shadow: 0 0 0 0.22rem var(--brand-subtle);
@@ -153,7 +156,8 @@
 }
 
 button:disabled,
-input:disabled {
+input:disabled,
+select:disabled {
   cursor: not-allowed;
   opacity: 0.65;
 }

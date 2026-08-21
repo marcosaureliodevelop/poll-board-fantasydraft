@@ -39,6 +39,7 @@ class PollApiTest extends TestCase
 
         $response = $this->withToken($token)->postJson('/api/polls', [
             'title' => 'Qual linguagem você prefere?',
+            'duration_minutes' => 30,
             'options' => [
                 ['label' => 'PHP'],
                 ['label' => 'JavaScript'],
@@ -166,4 +167,38 @@ class PollApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('option_id');
     }
+
+    public function test_an_expired_poll_is_closed_and_rejects_votes(): void
+    {
+        $poll = Poll::factory()->create(['closes_at' => now()->subMinute()]);
+        $option = PollOption::factory()->create([
+            'poll_id' => $poll->id,
+            'position' => 1,
+        ]);
+
+        Sanctum::actingAs(User::factory()->create(), ['*']);
+
+        $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $option->id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('poll');
+
+        $poll->refresh();
+
+        $this->assertNotNull($poll->closed_at);
+        $this->assertSame(1, $poll->results_version);
+        $this->assertDatabaseCount('votes', 0);
+    }
+
+    public function test_the_scheduler_closes_expired_polls(): void
+    {
+        $poll = Poll::factory()->create(['closes_at' => now()->subMinute()]);
+
+        $this->artisan('polls:close-expired')->assertSuccessful();
+
+        $poll->refresh();
+
+        $this->assertNotNull($poll->closed_at);
+        $this->assertSame(1, $poll->results_version);
+    }
+
 }

@@ -302,6 +302,7 @@ Exemplo para criar uma enquete:
 ```json
 {
   "title": "Qual linguagem você prefere?",
+  "duration_minutes": 30,
   "options": [
     { "label": "PHP" },
     { "label": "JavaScript" }
@@ -322,3 +323,17 @@ cd frontend && npm run build
 ```
 
 O teste do relay inicia um servidor real, conecta um cliente WebSocket e confirma que o `POST /events/poll-updated` entrega o evento apenas ao assinante da enquete correspondente.
+
+
+## Encerramento automático
+
+Ao criar uma enquete, o responsável escolhe uma duração entre 5 minutos e 1 dia. A API grava o prazo em `closes_at`. Ao vencê-lo, ela recusa novos votos com HTTP 422, mesmo que alguém tente chamar o endpoint diretamente.
+
+O serviço Docker `scheduler` executa o agendador Laravel, marca a enquete como encerrada, incrementa `results_version` e publica o retrato final pelo WebSocket. A tela mostra a contagem regressiva e desabilita as opções no instante final, sem F5. Os snapshots REST e WebSocket incluem `closes_at`, `closed_at` e `is_closed`.
+
+Após atualizar o projeto, aplique a migration e recrie os serviços para iniciar o agendador:
+
+```bash
+docker compose up --build -d
+docker compose exec backend php artisan migrate
+```
