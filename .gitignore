@@ -1,6 +1,5 @@
 # Laravel / PHP
 /backend/.env
-/backend/.env.example
 /backend/vendor/
 /backend/node_modules/
 /backend/.phpunit.result.cache
@@ -23,12 +22,10 @@
 /frontend/dist/
 /frontend/.env
 /frontend/.env.local
-/frontend/.env.example
 
 # Node WebSocket relay
 /realtime/node_modules/
 /realtime/.env
-/realtime/.env.example
 /realtime/npm-debug.log*
 
 # Editor and operating-system files
@@ -36,3 +33,6 @@
 Thumbs.db
 .idea/
 .vscode/
+
+# Docker Compose
+/.env

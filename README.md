@@ -35,12 +35,84 @@ realtime/  Relay HTTP + WebSocket Node.js, configuração e testes do contrato
 
 ## Pré-requisitos
 
-- PHP **8.3** com as extensões `pdo_pgsql`, `pgsql` e `pdo_sqlite` (esta última é usada pelos testes)
-- Composer 2
-- PostgreSQL em execução (porta padrão `5432`)
-- Node.js **20+** e npm
+- Docker Desktop com Docker Compose v2.
 
-## Executar localmente
+As imagens fornecem PHP 8.3, PostgreSQL 16, Node.js 20, Composer e as extensões necessárias; não é preciso instalar essa stack no host.
+Para executar sem Docker, use os pré-requisitos nativos descritos na seção opcional abaixo.
+
+## Executar com Docker (recomendado)
+
+A composição cria os serviços `postgres`, `backend`, `frontend` e `realtime`. Os fontes são montados como volumes para desenvolvimento, enquanto dependências e dados do PostgreSQL ficam em volumes nomeados.
+
+### 1. Criar os arquivos locais de ambiente
+
+No PowerShell, a partir da raiz do projeto:
+
+```powershell
+Copy-Item .env.example .env
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
+```
+
+Edite `.env` e informe uma senha e um `REALTIME_WEBHOOK_TOKEN` próprios. O `APP_KEY` é mantido em `backend/.env` e será gerado no passo 3.
+
+### 2. Construir e iniciar os serviços
+
+```bash
+docker compose up --build -d
+docker compose ps
+```
+
+A API fica em `http://localhost:8000`, a interface em `http://localhost:5173`, o relay em `ws://localhost:8080` e o health check do relay em `http://localhost:8080/health`.
+
+### 3. Inicializar Laravel e emitir o token
+
+```bash
+docker compose exec backend php artisan key:generate
+docker compose exec backend php artisan migrate --seed
+docker compose exec backend php artisan tinker
+```
+
+No Tinker:
+
+```php
+$user = App\Models\User::where('email', 'demo@pollwall.test')->firstOrFail();
+$user->createToken('frontend')->plainTextToken;
+```
+
+Copie o token retornado para `VITE_API_TOKEN` em `frontend/.env` e reinicie somente a interface:
+
+```bash
+docker compose restart frontend
+```
+
+Abra `http://localhost:5173`. Para acompanhar os logs, use `docker compose logs -f backend frontend realtime`.
+No Windows, o frontend usa polling para recarregar alteracoes. Se o relay nao detectar uma alteracao de fonte, execute `docker compose restart realtime`.
+
+### 4. Verificar os serviços
+
+```bash
+docker compose exec backend php artisan test
+docker compose exec realtime npm test
+docker compose exec frontend npm run build
+```
+
+### Encerrar ou reiniciar do zero
+
+```bash
+docker compose down
+docker compose down -v
+```
+
+O segundo comando também remove o banco de desenvolvimento. `.env`, `backend/.env` e `frontend/.env` permanecem ignorados pelo Git.
+## Executar sem Docker (opcional)
+
+Para esse modo, instale no host:
+
+- PHP **8.3** com as extensoes `pdo_pgsql`, `pgsql` e `pdo_sqlite` (esta ultima e usada pelos testes)
+- Composer 2
+- PostgreSQL em execucao na porta `5432`
+- Node.js **20+** e npm
 
 ### 1. Criar o banco
 
