@@ -11,6 +11,12 @@ O projeto possui testes automatizados para a API Laravel, o relay WebSocket e co
 | Frontend React | Jest, React Testing Library e user-event | Testes de componentes e interação |
 | Frontend React | Vite build | Verificação de compilação e dependências |
 
+## Documentação relacionada
+
+- [README](README.md): arquitetura, stack, decisões técnicas e inicialização com Docker.
+- [Relatório de uso](RELATORIO_DE_USO.md): preparação do ambiente e operação manual do sistema.
+- [Relatório de funcionalidades](RELATORIO_FUNCIONALIDADES.md): comportamento esperado dos fluxos cobertos pelos testes.
+
 ## Ferramentas utilizadas
 
 ### Backend: PHPUnit com recursos de teste do Laravel
@@ -30,6 +36,7 @@ Arquivos principais:
 
 - backend/tests/Feature/PollApiTest.php
 - backend/tests/Feature/CorsTest.php
+- backend/tests/Feature/ClosingScheduleTest.php
 - backend/phpunit.xml
 
 ### Relay: runner nativo de testes do Node.js
@@ -56,9 +63,9 @@ Arquivos principais:
 - frontend/src/components/PollCard/PollCard.test.jsx
 - frontend/src/components/PollList/PollList.test.jsx
 - frontend/src/hooks/usePollList.test.jsx
-- frontend/src/hooks/usePollListSocket.js
+- frontend/src/hooks/usePollListSocket.test.jsx
 
-### Frontend: verificação de build
+### Frontend: verificação automatizada complementar de build
 
 O comando npm run build executa o Vite. Ele confirma que o código React pode ser transformado e empacotado sem erros de importação ou sintaxe.
 
@@ -134,7 +141,7 @@ Os itens abaixo ainda dependem de teste manual ou de expansão da suíte:
 
 Um teste aprovado indica que o cenário exercitado funciona nas condições descritas. Ele não prova, sozinho, a experiência completa em um navegador real nem o comportamento sob carga.
 
-Para validar manualmente, abra a Home em uma aba e crie uma enquete em outra: a nova enquete deve surgir imediatamente no Mural. Depois, aguarde o encerramento para verificar a mudança para ENCERRADA no próximo ciclo de um segundo. Para os votos, use uma enquete aberta e aguarde até um minuto pela reconciliação REST da Home; na tela de detalhe, a atualização continua imediata por WebSocket.
+A validação manual dos fluxos está no [Relatório de uso](RELATORIO_DE_USO.md). As regras funcionais esperadas estão no [Relatório de funcionalidades](RELATORIO_FUNCIONALIDADES.md).
 
 ## Resultado esperado atual
 
