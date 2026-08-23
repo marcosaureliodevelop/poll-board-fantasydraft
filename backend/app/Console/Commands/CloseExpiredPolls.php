@@ -41,7 +41,7 @@ class CloseExpiredPolls extends Command
                 continue;
             }
 
-            $pollUpdatedNotifier->notify($pollPayload->toArray($closedPoll));
+            $pollUpdatedNotifier->notify($pollPayload->toArray($closedPoll), 'closed');
             $closedCount++;
         }
 

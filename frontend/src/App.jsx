@@ -4,8 +4,11 @@ import { CreatePollForm } from './components/CreatePollForm/CreatePollForm';
 import { EmptyPollState } from './components/EmptyPollState/EmptyPollState';
 import { FeedbackBanner } from './components/FeedbackBanner/FeedbackBanner';
 import { PollCard } from './components/PollCard/PollCard';
+import { PollList } from './components/PollList/PollList';
 import { PollLookup } from './components/PollLookup/PollLookup';
 import { usePoll } from './hooks/usePoll';
+import { usePollList } from './hooks/usePollList';
+import { usePollListSocket } from './hooks/usePollListSocket';
 import { usePollSocket } from './hooks/usePollSocket';
 import styles from './App.module.css';
 
@@ -27,6 +30,7 @@ function writePollToLocation(pollId) {
 
 export default function App() {
   const [activePollId, setActivePollId] = useState(() => getPollIdFromLocation());
+  const isListing = !activePollId;
   const {
     poll,
     isLoading,
@@ -38,8 +42,17 @@ export default function App() {
     refreshPoll,
     submitNewPoll,
     vote,
-    applyRealtimeUpdate,
+    applyRealtimeUpdate: applyPollRealtimeUpdate,
   } = usePoll();
+  const {
+    polls,
+    isLoading: isListLoading,
+    error: listError,
+    listSnapshotTime,
+    clearError: clearListError,
+    loadPolls,
+    applyRealtimeUpdate: applyListRealtimeUpdate,
+  } = usePollList({ enabled: isListing });
 
   useEffect(() => {
     if (activePollId) {
@@ -54,7 +67,21 @@ export default function App() {
   }, []);
 
   const refreshPollAfterSocketOpen = useCallback((pollId) => refreshPoll(pollId), [refreshPoll]);
-  const connectionState = usePollSocket(poll?.id, applyRealtimeUpdate, refreshPollAfterSocketOpen);
+  const pollConnectionState = usePollSocket(
+    activePollId ? poll?.id : null,
+    applyPollRealtimeUpdate,
+    refreshPollAfterSocketOpen,
+  );
+  const reconcilePollListAfterSocketOpen = useCallback(
+    () => loadPolls({ queueIfBusy: true }),
+    [loadPolls],
+  );
+  const listConnectionState = usePollListSocket(
+    isListing,
+    applyListRealtimeUpdate,
+    reconcilePollListAfterSocketOpen,
+  );
+  const connectionState = isListing ? listConnectionState : pollConnectionState;
 
   const openPoll = useCallback((rawPollId) => {
     const pollId = Number(rawPollId);
@@ -79,32 +106,51 @@ export default function App() {
     return newPoll;
   }, [submitNewPoll]);
 
+  const visibleError = isListing ? listError : error;
+  const dismissError = isListing ? clearListError : clearError;
+
   return (
     <div className={styles.app}>
       <AppHeader connectionState={connectionState} />
 
       <main className={styles.main}>
-        <section className={styles.intro} aria-labelledby="main-heading">
-          <p className={styles.kicker}>Decisões que se movem juntas</p>
-          <h1 id="main-heading">Vote. Acompanhe. Decida.</h1>
-          <p>Um mural leve para perguntas rápidas — cada voto aparece imediatamente para quem estiver acompanhando.</p>
-        </section>
+        {isListing ? (
+          <>
+            <section className={styles.intro} aria-labelledby="main-heading">
+              <p className={styles.kicker}>Decisões que se movem juntas</p>
+              <h1 id="main-heading">Vote. Acompanhe. Decida.</h1>
+              <p>No Mural, novas enquetes e encerramentos aparecem na hora; os votos são sincronizados a cada minuto.</p>
+            </section>
 
-        <div className={styles.workspace}>
-          <aside className={styles.sidebar}>
-            <CreatePollForm isSubmitting={isCreating} onCreate={handleCreate} />
-            <PollLookup activePollId={poll?.id ?? activePollId} disabled={isLoading} onOpen={openPoll} />
-          </aside>
+            <div className={styles.workspace}>
+              <section className={styles.viewer} aria-label="Lista de enquetes">
+                <FeedbackBanner message={visibleError} onDismiss={dismissError} />
+                <PollList
+                  listSnapshotTime={listSnapshotTime}
+                  isLoading={isListLoading}
+                  onOpen={openPoll}
+                  polls={polls}
+                />
+              </section>
 
-          <section className={styles.viewer} aria-label="Enquete selecionada">
-            <FeedbackBanner message={error} onDismiss={clearError} />
+              <aside className={styles.sidebar}>
+                <CreatePollForm isSubmitting={isCreating} onCreate={handleCreate} />
+                {polls.length > 0 && (
+                  <PollLookup activePollId={activePollId} disabled={isLoading} onOpen={openPoll} />
+                )}
+              </aside>
+            </div>
+          </>
+        ) : (
+          <section className={`${styles.viewer} ${styles.detailViewer}`} aria-label="Enquete selecionada">
+            <FeedbackBanner message={visibleError} onDismiss={dismissError} />
             {poll ? (
               <PollCard poll={poll} isVoting={isVoting} onVote={vote} />
             ) : (
               <EmptyPollState isLoading={isLoading} />
             )}
           </section>
-        </div>
+        )}
       </main>
     </div>
   );

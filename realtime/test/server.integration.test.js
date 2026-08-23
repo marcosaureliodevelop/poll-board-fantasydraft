@@ -51,6 +51,21 @@ async function stopRelay(child) {
   await once(child, 'exit');
 }
 
+function waitForNoMessage(socket, timeoutMs = 120) {
+  return new Promise((resolve, reject) => {
+    const onMessage = () => {
+      clearTimeout(timer);
+      reject(new Error('The socket received an unexpected message.'));
+    };
+    const timer = setTimeout(() => {
+      socket.off('message', onMessage);
+      resolve();
+    }, timeoutMs);
+
+    socket.once('message', onMessage);
+  });
+}
+
 test('authenticates and forwards a Laravel poll update only to its poll subscribers', async (context) => {
   const relay = await startRelay({ webhookToken: 'test-shared-secret' });
   context.after(() => stopRelay(relay));
@@ -93,4 +108,104 @@ test('authenticates and forwards a Laravel poll update only to its poll subscrib
     payload: expectedPoll,
     poll: expectedPoll,
   });
+});
+
+test('forwards only created and closed summaries to Mural subscribers', async (context) => {
+  const relay = await startRelay({ webhookToken: 'test-shared-secret' });
+  context.after(() => stopRelay(relay));
+
+  const muralSubscriber = new WebSocket(`ws://127.0.0.1:${port}/?channel=poll-list`);
+  const pollSubscriber = new WebSocket(`ws://127.0.0.1:${port}/?pollId=15`);
+  await Promise.all([once(muralSubscriber, 'open'), once(pollSubscriber, 'open')]);
+  context.after(() => muralSubscriber.close());
+  context.after(() => pollSubscriber.close());
+
+  const createdPoll = {
+    id: 15,
+    title: 'Melhor linguagem?',
+    closes_at: '2030-01-01T12:30:00.000Z',
+    closed_at: null,
+    is_closed: false,
+    options: [
+      { id: 1, label: 'PHP', votes_count: 0 },
+      { id: 2, label: 'JavaScript', votes_count: 0 },
+    ],
+  };
+  const expectedCreatedSummary = {
+    id: 15,
+    title: 'Melhor linguagem?',
+    votes_count: 0,
+    closes_at: '2030-01-01T12:30:00.000Z',
+    closed_at: null,
+    is_closed: false,
+  };
+
+  const muralCreation = once(muralSubscriber, 'message');
+  const pollCreation = once(pollSubscriber, 'message');
+  const createdResponse = await fetch(`http://127.0.0.1:${port}/events/poll-updated`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer test-shared-secret',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ poll_id: 15, poll: createdPoll, change_type: 'created' }),
+  });
+
+  assert.deepEqual(await createdResponse.json(), { delivered: 2 });
+  const [rawMuralCreation] = await muralCreation;
+  assert.deepEqual(JSON.parse(rawMuralCreation.toString()), {
+    type: 'poll.list.changed',
+    action: 'created',
+    pollId: 15,
+    payload: expectedCreatedSummary,
+    poll: expectedCreatedSummary,
+  });
+  await pollCreation;
+
+  const voteUpdate = {
+    ...createdPoll,
+    options: [
+      { id: 1, label: 'PHP', votes_count: 1 },
+      { id: 2, label: 'JavaScript', votes_count: 0 },
+    ],
+  };
+  const noMuralVote = waitForNoMessage(muralSubscriber);
+  const pollVote = once(pollSubscriber, 'message');
+  const voteResponse = await fetch(`http://127.0.0.1:${port}/events/poll-updated`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer test-shared-secret',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ poll_id: 15, poll: voteUpdate, change_type: 'updated' }),
+  });
+
+  assert.deepEqual(await voteResponse.json(), { delivered: 1 });
+  await noMuralVote;
+  await pollVote;
+
+  const closedPoll = {
+    ...voteUpdate,
+    closed_at: '2030-01-01T12:30:00.000Z',
+    is_closed: true,
+  };
+  const muralClose = once(muralSubscriber, 'message');
+  const pollClose = once(pollSubscriber, 'message');
+  const closeResponse = await fetch(`http://127.0.0.1:${port}/events/poll-updated`, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer test-shared-secret',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ poll_id: 15, poll: closedPoll, change_type: 'closed' }),
+  });
+
+  assert.deepEqual(await closeResponse.json(), { delivered: 2 });
+  const [rawMuralClose] = await muralClose;
+  const closeEvent = JSON.parse(rawMuralClose.toString());
+  assert.equal(closeEvent.type, 'poll.list.changed');
+  assert.equal(closeEvent.action, 'closed');
+  assert.equal(closeEvent.payload.is_closed, true);
+  assert.equal(closeEvent.payload.votes_count, 1);
+  await pollClose;
 });

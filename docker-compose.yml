@@ -60,7 +60,7 @@ services:
   scheduler:
     build:
       context: ./backend
-    command: ["sh", "-lc", "composer install --no-interaction --prefer-dist --no-progress && php artisan schedule:work"]
+    command: ["sh", "-lc", "composer install --no-interaction --prefer-dist --no-progress && php artisan polls:close-expired && exec php artisan schedule:work"]
     environment:
       APP_ENV: local
       APP_DEBUG: "true"

@@ -8,4 +8,6 @@ Artisan::command('inspire', function (): void {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('polls:close-expired')->everyMinute()->withoutOverlapping();
+// The command locks each poll row, so a scheduler-level overlap mutex is not
+// needed and cannot leave future one-second runs blocked after a restart.
+Schedule::command('polls:close-expired')->everySecond();

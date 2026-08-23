@@ -29,6 +29,15 @@ export function PollCard({ poll, isVoting, onVote }) {
   const hasVoted = votedOptionIds.size > 0;
   const hasDeadline = Boolean(poll.closes_at);
   const isClosed = Boolean(poll.is_closed) || (hasDeadline && new Date(poll.closes_at).getTime() <= now);
+  const highestVoteCount = isClosed && totalVotes > 0
+    ? Math.max(...poll.options.map((option) => Number(option.votes_count ?? 0)))
+    : null;
+  const leadingOptionIds = highestVoteCount === null
+    ? []
+    : poll.options
+      .filter((option) => Number(option.votes_count ?? 0) === highestVoteCount)
+      .map((option) => Number(option.id));
+  const winningOptionId = leadingOptionIds.length === 1 ? leadingOptionIds[0] : null;
 
   useEffect(() => {
     if (!hasDeadline || isClosed) return undefined;
@@ -56,6 +65,7 @@ export function PollCard({ poll, isVoting, onVote }) {
         {poll.options.map((option) => {
           const votes = Number(option.votes_count ?? 0);
           const percentage = totalVotes === 0 ? 0 : Math.round((votes / totalVotes) * 100);
+          const isWinner = winningOptionId === Number(option.id);
 
           return (
             <PollOption
@@ -64,6 +74,7 @@ export function PollCard({ poll, isVoting, onVote }) {
               percentage={percentage}
               isVoting={isVoting}
               isClosed={isClosed}
+              isWinner={isWinner}
               hasVoted={hasVoted}
               isSelectedByVoter={votedOptionIds.has(Number(option.id))}
               onVote={onVote}

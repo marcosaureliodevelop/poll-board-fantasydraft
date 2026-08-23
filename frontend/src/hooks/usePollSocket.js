@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { realtimeSocketBaseUrl } from '../config/realtime';
 
-const socketBaseUrl = (import.meta.env.VITE_WS_URL ?? 'ws://localhost:8080').replace(/\/$/, '');
 const MAX_RECONNECT_DELAY = 10_000;
 
 function makeSocketUrl(pollId) {
-  const url = new URL(socketBaseUrl);
+  const url = new URL(realtimeSocketBaseUrl);
   url.searchParams.set('pollId', pollId);
   return url.toString();
 }

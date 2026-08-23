@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizePollId, parsePollUpdatedEvent, parseSubscription } from '../src/poll-event.js';
+import {
+  normalizePollId,
+  parsePollChangeType,
+  parsePollListSubscription,
+  parsePollUpdatedEvent,
+  parseSubscription,
+} from '../src/poll-event.js';
 
 test('normalizes valid integer poll ids', () => {
   assert.equal(normalizePollId('42'), 42);
@@ -31,8 +37,21 @@ test('accepts the camelCase relay compatibility payload', () => {
   });
 });
 
-test('parses a poll subscription message', () => {
+test('parses poll subscriptions', () => {
   assert.equal(parseSubscription({ type: 'poll.subscribe', pollId: '9' }), 9);
   assert.equal(parseSubscription({ type: 'unrelated' }), null);
   assert.throws(() => parseSubscription({ type: 'subscribe', pollId: 0 }), /positive integer/);
+});
+
+test('parses lifecycle change types and defaults older payloads to updated', () => {
+  assert.equal(parsePollChangeType({}), 'updated');
+  assert.equal(parsePollChangeType({ change_type: 'created' }), 'created');
+  assert.equal(parsePollChangeType({ changeType: 'closed' }), 'closed');
+  assert.throws(() => parsePollChangeType({ change_type: 'vote' }), /change_type/);
+});
+
+test('parses the dedicated Mural subscription', () => {
+  assert.equal(parsePollListSubscription({ type: 'poll.list.subscribe' }), true);
+  assert.equal(parsePollListSubscription({ type: 'poll-list.subscribe' }), true);
+  assert.equal(parsePollListSubscription({ type: 'poll.subscribe', pollId: 1 }), false);
 });

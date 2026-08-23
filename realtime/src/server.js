@@ -2,9 +2,16 @@ import http from 'node:http';
 import process from 'node:process';
 import { WebSocket, WebSocketServer } from 'ws';
 import { config } from './config.js';
-import { normalizePollId, parsePollUpdatedEvent, parseSubscription } from './poll-event.js';
+import {
+  normalizePollId,
+  parsePollChangeType,
+  parsePollListSubscription,
+  parsePollUpdatedEvent,
+  parseSubscription,
+} from './poll-event.js';
 
 const subscriptions = new Map();
+const listSubscribers = new Set();
 const sockets = new Set();
 const websocketServer = new WebSocketServer({ noServer: true, clientTracking: false });
 
@@ -79,18 +86,21 @@ async function readJsonBody(request) {
 }
 
 function removeSubscription(socket) {
-  if (socket.pollId === undefined) {
-    return;
+  if (socket.pollId !== undefined) {
+    const subscribers = subscriptions.get(socket.pollId);
+    subscribers?.delete(socket);
+
+    if (subscribers?.size === 0) {
+      subscriptions.delete(socket.pollId);
+    }
+
+    socket.pollId = undefined;
   }
 
-  const subscribers = subscriptions.get(socket.pollId);
-  subscribers?.delete(socket);
-
-  if (subscribers?.size === 0) {
-    subscriptions.delete(socket.pollId);
+  if (socket.isPollListSubscriber) {
+    listSubscribers.delete(socket);
+    socket.isPollListSubscriber = false;
   }
-
-  socket.pollId = undefined;
 }
 
 function subscribe(socket, pollId) {
@@ -104,14 +114,17 @@ function subscribe(socket, pollId) {
   subscriptions.get(pollId).add(socket);
 }
 
-function broadcastPollUpdate(event) {
-  const subscribers = subscriptions.get(event.pollId);
+function subscribeToPollList(socket) {
+  removeSubscription(socket);
+  socket.isPollListSubscriber = true;
+  listSubscribers.add(socket);
+}
 
+function sendToSubscribers(subscribers, serializedMessage) {
   if (!subscribers) {
     return 0;
   }
 
-  const message = JSON.stringify(event);
   let delivered = 0;
 
   for (const socket of subscribers) {
@@ -119,7 +132,7 @@ function broadcastPollUpdate(event) {
       continue;
     }
 
-    socket.send(message, (error) => {
+    socket.send(serializedMessage, (error) => {
       if (error) {
         socket.terminate();
       }
@@ -128,6 +141,51 @@ function broadcastPollUpdate(event) {
   }
 
   return delivered;
+}
+
+function normalizeVoteCount(value) {
+  const votesCount = Number(value);
+
+  return Number.isSafeInteger(votesCount) && votesCount >= 0 ? votesCount : null;
+}
+
+function summarizePollForList(event, changeType) {
+  const poll = event.payload;
+  const optionVotes = Array.isArray(poll.options)
+    ? poll.options.reduce((total, option) => total + (normalizeVoteCount(option?.votes_count) ?? 0), 0)
+    : 0;
+
+  return {
+    id: event.pollId,
+    title: typeof poll.title === 'string' ? poll.title : '',
+    votes_count: normalizeVoteCount(poll.votes_count) ?? optionVotes,
+    closes_at: typeof poll.closes_at === 'string' ? poll.closes_at : null,
+    closed_at: typeof poll.closed_at === 'string' ? poll.closed_at : null,
+    is_closed: changeType === 'closed' || Boolean(poll.is_closed),
+  };
+}
+
+function broadcastPollUpdate(event, changeType) {
+  const detailDelivered = sendToSubscribers(
+    subscriptions.get(event.pollId),
+    JSON.stringify(event),
+  );
+
+  if (changeType !== 'created' && changeType !== 'closed') {
+    return detailDelivered;
+  }
+
+  const poll = summarizePollForList(event, changeType);
+  const listEvent = {
+    type: 'poll.list.changed',
+    action: changeType,
+    pollId: event.pollId,
+    payload: poll,
+    // Compatibility alias for clients that read the existing poll field.
+    poll,
+  };
+
+  return detailDelivered + sendToSubscribers(listSubscribers, JSON.stringify(listEvent));
 }
 
 async function handleHttpRequest(request, response) {
@@ -165,7 +223,8 @@ async function handleHttpRequest(request, response) {
 
   try {
     const event = parsePollUpdatedEvent(body);
-    const delivered = broadcastPollUpdate(event);
+    const changeType = parsePollChangeType(body);
+    const delivered = broadcastPollUpdate(event, changeType);
 
     sendJson(response, 202, { delivered });
   } catch (error) {
@@ -200,19 +259,24 @@ httpServer.on('upgrade', (request, socket, head) => {
     return;
   }
 
-  const pollId = normalizePollId(requestUrl.searchParams.get('pollId'));
+  const initialSubscription = {
+    pollId: normalizePollId(requestUrl.searchParams.get('pollId')),
+    isPollList: requestUrl.searchParams.get('channel') === 'poll-list',
+  };
 
   websocketServer.handleUpgrade(request, socket, head, (websocket) => {
-    websocketServer.emit('connection', websocket, pollId);
+    websocketServer.emit('connection', websocket, initialSubscription);
   });
 });
 
-websocketServer.on('connection', (socket, initialPollId) => {
+websocketServer.on('connection', (socket, initialSubscription) => {
   sockets.add(socket);
   socket.isAlive = true;
 
-  if (initialPollId !== null) {
-    subscribe(socket, initialPollId);
+  if (initialSubscription.isPollList) {
+    subscribeToPollList(socket);
+  } else if (initialSubscription.pollId !== null) {
+    subscribe(socket, initialSubscription.pollId);
   }
 
   socket.on('pong', () => {
@@ -227,6 +291,13 @@ websocketServer.on('connection', (socket, initialPollId) => {
 
     try {
       const message = JSON.parse(rawMessage.toString());
+
+      if (parsePollListSubscription(message)) {
+        subscribeToPollList(socket);
+        socket.send(JSON.stringify({ type: 'poll.list.subscribed' }));
+        return;
+      }
+
       const pollId = parseSubscription(message);
 
       if (pollId === null) {

@@ -13,12 +13,12 @@ class PollUpdatedNotifier
      * Sends a completed poll snapshot to the Node/ws relay.
      *
      * The relay contract is POST /events/poll-updated with
-     * {"poll_id": number, "poll": object}. Failures are intentionally non-fatal:
-     * a successful database vote must remain successful even if the relay is offline.
+     * {"poll_id": number, "poll": object, "change_type": string}. Failures are intentionally non-fatal:
+     * a successful database mutation must remain successful even if the relay is offline.
      *
      * @param array<string, mixed> $poll
      */
-    public function notify(array $poll): void
+    public function notify(array $poll, string $changeType = 'updated'): void
     {
         $url = config('services.realtime.webhook_url');
 
@@ -39,6 +39,7 @@ class PollUpdatedNotifier
             $response = $request->post($url, [
                     'poll_id' => $poll['id'],
                     'poll' => $poll,
+                    'change_type' => $changeType,
             ]);
 
             if (! $response->successful()) {

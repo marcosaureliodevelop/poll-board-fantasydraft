@@ -32,7 +32,7 @@ describe('PollCard', () => {
     expect(onVote).toHaveBeenCalledWith(1);
   });
 
-  it('disables every option after this browser has voted', () => {
+  it('keeps the option selected by this browser visually highlighted', () => {
     render(
       <PollCard
         isVoting={false}
@@ -50,11 +50,12 @@ describe('PollCard', () => {
     );
 
     expect(screen.getByRole('button', { name: /PHP.*voto registrado/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /PHP.*voto registrado/i })).toHaveClass('selected');
     expect(screen.getByRole('button', { name: /JavaScript.*já votou nesta enquete/i })).toBeDisabled();
     expect(screen.getByText(/Seu voto foi registrado/)).toBeInTheDocument();
   });
 
-  it('shows a closed poll as read-only', () => {
+  it('marks only the uniquely highest-voted option in a closed poll as the winner', () => {
     render(
       <PollCard
         isVoting={false}
@@ -62,15 +63,44 @@ describe('PollCard', () => {
         poll={{
           id: 10,
           title: 'Closed question',
+          voted_option_ids: [2],
           is_closed: true,
           closes_at: '2026-01-01T12:00:00.000Z',
           closed_at: '2026-01-01T12:00:00.000Z',
-          options: [{ id: 1, label: 'PHP', votes_count: 1 }],
+          options: [
+            { id: 1, label: 'PHP', votes_count: 3 },
+            { id: 2, label: 'JavaScript', votes_count: 1 },
+          ],
         }}
       />,
     );
 
     expect(screen.getByText('ENCERRADA')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /PHP/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /PHP.*opção vencedora/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /PHP.*opção vencedora/i })).toHaveClass('winner');
+    expect(screen.getByRole('button', { name: /JavaScript/i })).not.toHaveClass('winner');
+    expect(screen.getByRole('button', { name: /JavaScript/i })).toHaveClass('selected');
+  });
+  it('does not assign a winner when a closed poll is tied', () => {
+    render(
+      <PollCard
+        isVoting={false}
+        onVote={jest.fn()}
+        poll={{
+          id: 11,
+          title: 'Tied closed question',
+          is_closed: true,
+          closes_at: '2026-01-01T12:00:00.000Z',
+          closed_at: '2026-01-01T12:00:00.000Z',
+          options: [
+            { id: 1, label: 'PHP', votes_count: 3 },
+            { id: 2, label: 'JavaScript', votes_count: 3 },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /PHP/i })).not.toHaveClass('winner');
+    expect(screen.getByRole('button', { name: /JavaScript/i })).not.toHaveClass('winner');
   });
 });

@@ -13,7 +13,7 @@
   color: var(--ink-strong);
   cursor: pointer;
   text-align: left;
-  transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease, box-shadow 150ms ease;
 }
 
 .option:hover:not(:disabled),
@@ -29,7 +29,27 @@
 }
 
 .option:disabled {
-  cursor: wait;
+  cursor: default;
+  opacity: 1;
+}
+
+.selected {
+  border-color: #536fe0;
+  background: #edf1ff;
+}
+
+.selected .fill {
+  background: linear-gradient(90deg, #cfdbff, #edf1ff);
+}
+
+.winner {
+  border-color: #c79618;
+  background: #fff5cc;
+  box-shadow: 0 0 0 0.22rem rgb(199 150 24 / 18%), 0 0.65rem 1.55rem rgb(154 109 5 / 18%);
+}
+
+.winner .fill {
+  background: linear-gradient(90deg, #f5d76a, #fff5cc);
 }
 
 .fill {
@@ -38,7 +58,7 @@
   max-width: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, #eff3ff, #f8f9ff);
-  transition: width 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  transition: width 500ms cubic-bezier(0.2, 0.7, 0.2, 1), background 150ms ease;
 }
 
 .content {

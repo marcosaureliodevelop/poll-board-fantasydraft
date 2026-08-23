@@ -9,11 +9,14 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js",
+    "dev": "nodemon --legacy-watch --watch src --ext js,json --exec node src/server.js",
     "test": "node --test"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
   }
 }

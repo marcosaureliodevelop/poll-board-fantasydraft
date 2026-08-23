@@ -5,21 +5,27 @@ export function PollOption({
   percentage,
   isVoting,
   isClosed,
+  isWinner = false,
   hasVoted,
   isSelectedByVoter,
   onVote,
 }) {
   const isDisabled = isVoting || isClosed || hasVoted;
-  const ariaLabel = isSelectedByVoter
-    ? `${option.label} — voto registrado`
-    : hasVoted
-      ? `${option.label} — você já votou nesta enquete`
-      : option.label;
+  const ariaLabel = [
+    option.label,
+    isSelectedByVoter ? 'voto registrado' : hasVoted ? 'você já votou nesta enquete' : null,
+    isWinner ? 'opção vencedora' : null,
+  ].filter(Boolean).join(' — ');
+  const optionClassName = [
+    styles.option,
+    isSelectedByVoter ? styles.selected : '',
+    isWinner ? styles.winner : '',
+  ].filter(Boolean).join(' ');
 
   return (
     <li className={styles.item}>
       <button
-        className={styles.option}
+        className={optionClassName}
         type="button"
         onClick={() => onVote(option.id)}
         disabled={isDisabled}

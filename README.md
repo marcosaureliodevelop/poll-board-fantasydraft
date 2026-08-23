@@ -16,14 +16,15 @@ Não há tela de login/cadastro porque ela está fora do escopo. Ainda assim, to
 
 ```text
 React (http://localhost:5173)
-  ├─ REST + Bearer token ───────────────► Laravel (http://localhost:8000/api)
-  │                                         └─ PostgreSQL
-  └─ WebSocket ?pollId=<id> ────────────► Node/ws (ws://localhost:8080)
-                                              ▲
-                                              └─ POST /events/poll-updated após um voto
+  ├─ REST + Bearer token ─────────────────────────────► Laravel (http://localhost:8000/api)
+  │                                                       └─ PostgreSQL
+  ├─ WebSocket ?pollId=<id> (detalhe) ────────────────► Node/ws (ws://localhost:8080)
+  └─ WebSocket ?channel=poll-list (Mural reduzido) ──► Node/ws
+                                                          ▲
+                                                          └─ POST /events/poll-updated após criação, voto ou encerramento
 ```
 
-O navegador se conecta ao relay somente para a enquete aberta. Depois de gravar o voto, o Laravel envia um retrato completo e atualizado da enquete ao relay, que o retransmite apenas aos inscritos naquele `pollId`.
+Na tela de uma enquete, o navegador recebe cada `poll.updated` do respectivo `pollId`, inclusive votos. Na Home, ele assina o canal separado `poll-list`: esse canal recebe somente os eventos de criação e encerramento, em formato resumido. Os totais de votos do Mural são reconciliados pela API REST a cada minuto.
 
 ## Estrutura
 
@@ -87,7 +88,7 @@ docker compose restart frontend
 ```
 
 Abra `http://localhost:5173`. Para acompanhar os logs, use `docker compose logs -f backend frontend realtime`.
-No Windows, o frontend usa polling para recarregar alteracoes. Se o relay nao detectar uma alteracao de fonte, execute `docker compose restart realtime`.
+No Windows, o frontend e o relay usam polling para detectar alteracoes nos volumes do Docker Desktop. O relay roda com `nodemon --legacy-watch`; se voce acabou de atualizar uma instalacao que ja estava em execucao, execute `docker compose restart realtime` uma vez para carregar essa configuracao.
 
 ### 4. Verificar os serviços
 
@@ -238,26 +239,34 @@ Abra `http://localhost:5173`. Crie uma enquete, abra a mesma enquete em outra ab
 
 ## Contrato de tempo real
 
-O frontend abre uma conexão por enquete:
+A tela de detalhe abre uma conexão por enquete:
 
 ```text
 ws://localhost:8080/?pollId=12
 ```
 
-Ele também pode enviar uma assinatura explícita (o relay aceita os dois formatos):
+Ela também pode enviar uma assinatura explícita (o relay aceita os dois formatos):
 
 ```json
 { "type": "poll.subscribe", "pollId": 12 }
 ```
 
-Após um voto, o Laravel faz um `POST` para o relay:
+O Mural da Home abre outro canal, sem `pollId`:
 
-```http
-POST /events/poll-updated
-Content-Type: application/json
+```text
+ws://localhost:8080/?channel=poll-list
+```
 
+```json
+{ "type": "poll.list.subscribe" }
+```
+
+O Laravel publica o snapshot completo ao relay por `POST /events/poll-updated`. O campo `change_type` informa o tipo de mudança:
+
+```json
 {
   "poll_id": 12,
+  "change_type": "updated",
   "poll": {
     "id": 12,
     "title": "Qual opção você prefere?",
@@ -269,18 +278,29 @@ Content-Type: application/json
 }
 ```
 
-Os clientes inscritos recebem:
+- `updated` é enviado para os inscritos no `pollId` e representa um voto ou atualização normal; ele **não** é entregue ao Mural.
+- `created` é emitido após criar a enquete e a adiciona ao Mural como **ABERTA**.
+- `closed` é emitido pelo agendador, verificado a cada segundo (ou pela primeira tentativa de voto após o prazo), e altera o card do Mural para **ENCERRADA** imediatamente.
+
+O evento do Mural não contém as opções da enquete:
 
 ```json
 {
-  "type": "poll.updated",
+  "type": "poll.list.changed",
+  "action": "closed",
   "pollId": 12,
-  "payload": { "id": 12, "title": "Qual opção você prefere?", "results_version": 4, "options": [] },
-  "poll": { "id": 12, "title": "Qual opção você prefere?", "results_version": 4, "options": [] }
+  "payload": {
+    "id": 12,
+    "title": "Qual opção você prefere?",
+    "votes_count": 4,
+    "closes_at": "2030-01-01T12:00:00.000Z",
+    "closed_at": "2030-01-01T12:00:00.000Z",
+    "is_closed": true
+  }
 }
 ```
 
-`payload` é o campo canônico para clientes; `poll` permanece como alias de compatibilidade. `results_version` cresce a cada voto e faz o frontend ignorar um snapshot atrasado. O relay também aceita temporariamente o caminho legado `/events/vote` e as chaves camelCase (`pollId`/`payload`) para facilitar atualizações independentes dos serviços.
+Na tela de detalhe, os clientes continuam recebendo `poll.updated` com o snapshot completo. `payload` é o campo canônico para clientes; `poll` permanece como alias de compatibilidade. `results_version` cresce a cada voto e faz o frontend ignorar um snapshot atrasado. O relay também aceita temporariamente o caminho legado `/events/vote` e as chaves camelCase (`pollId`/`payload`) para facilitar atualizações independentes dos serviços.
 
 ## API
 
@@ -293,6 +313,7 @@ Accept: application/json
 
 | Método | Rota | Finalidade |
 | --- | --- | --- |
+| `GET` | `/api/polls` | Lista os resumos das enquetes; a Home a consulta na carga inicial e a cada minuto. |
 | `POST` | `/api/polls` | Cria uma enquete com 2 a 10 opções. |
 | `GET` | `/api/polls/{poll}` | Consulta uma enquete e seus totais. |
 | `POST` | `/api/polls/{poll}/vote` | Registra um voto na opção informada. |
@@ -329,7 +350,7 @@ O teste do relay inicia um servidor real, conecta um cliente WebSocket e confirm
 
 Ao criar uma enquete, o responsável escolhe uma duração entre 5 minutos e 1 dia. A API grava o prazo em `closes_at`. Ao vencê-lo, ela recusa novos votos com HTTP 422, mesmo que alguém tente chamar o endpoint diretamente.
 
-O serviço Docker `scheduler` executa o agendador Laravel, marca a enquete como encerrada, incrementa `results_version` e publica o retrato final pelo WebSocket. A tela mostra a contagem regressiva e desabilita as opções no instante final, sem F5. Os snapshots REST e WebSocket incluem `closes_at`, `closed_at` e `is_closed`.
+Ao iniciar, o serviço Docker `scheduler` executa uma verificação imediata e depois verifica enquetes vencidas a cada segundo. Ele marca a enquete como encerrada, incrementa `results_version` e publica o retrato final pelo WebSocket. Assim, o Mural recebe a mudança para **ENCERRADA** no próximo ciclo de um segundo, sem esperar a sincronização REST de um minuto. A tela de detalhe mostra a contagem regressiva e desabilita as opções no instante final, sem F5. Os snapshots REST e WebSocket incluem `closes_at`, `closed_at` e `is_closed`.
 
 Após atualizar o projeto, aplique a migration e recrie os serviços para iniciar o agendador:
 
@@ -346,3 +367,17 @@ Cada navegador recebe um identificador anônimo persistido em seu armazenamento 
 O snapshot REST inclui \`voted_option_ids\` apenas para o navegador que o solicitou. O relay WebSocket continua transmitindo apenas o retrato público dos totais, sem revelar escolhas de outras pessoas. Na interface, todas as opções ficam desabilitadas após o voto único até a enquete encerrar.
 
 > Como não há cadastro neste desafio, apagar o armazenamento do navegador ou usar uma janela anônima cria uma nova identidade local. Em produção, a garantia deve ser associada a uma conta autenticada.
+
+## Mural com atualização reduzida
+
+Ao acessar `http://localhost:5173/` sem o parâmetro `?poll`, o Mural aparece antes do formulário de criação. Ele faz uma consulta inicial a `GET /api/polls` e mantém uma conexão WebSocket exclusiva no canal `poll-list`.
+
+O WebSocket da Home é propositalmente limitado: uma enquete recém-criada é inserida como **ABERTA** imediatamente e uma enquete encerrada muda para **ENCERRADA** assim que o servidor publica o evento de ciclo de vida. Como o scheduler verifica prazos a cada segundo, o encerramento não fica aguardando o próximo minuto. Eventos de voto não são enviados para esse canal e as opções da enquete não são expostas nele.
+
+Enquanto a Home estiver aberta, o frontend chama `GET /api/polls` automaticamente a cada 60 segundos. Ele também faz uma reconciliação imediata quando o WebSocket abre ou reconecta; se a carga inicial ainda estiver em andamento, uma nova consulta é enfileirada para o seu término. Assim, um evento de criação ou encerramento ocorrido durante a conexão não espera o próximo ciclo de um minuto. Não há botão de atualização manual nem cooldown. Quando um encerramento chega pelo WebSocket, apenas o estado muda na hora; o total final é confirmado pela próxima sincronização REST.
+
+O prazo `Termina em X minutos` é recalculado a cada resposta REST e quando chega um evento de ciclo de vida. Em enquetes encerradas, esse espaço mostra a quantidade de votos. Ao clicar em uma enquete, a interface muda a URL para `http://localhost:5173/?poll={id}`, carrega seu detalhe e então troca a assinatura pelo canal WebSocket específico daquela enquete.
+
+## Tela de enquete em tempo real
+
+Ao abrir `http://localhost:5173/?poll={id}`, a interface esconde o formulário de criação e o campo de busca: apenas o painel da enquete permanece visível e assina seu canal WebSocket. Após votar, se a escolha não for a vencedora, ela continua destacada com borda azul e fundo leve. Quando a enquete encerra, somente uma opção com a maior quantidade de votos recebe destaque dourado. Em caso de empate pela liderança, nenhuma opção recebe esse destaque.

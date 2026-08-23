@@ -23,6 +23,26 @@ class PollController extends Controller
     ) {
     }
 
+    public function index(): JsonResponse
+    {
+        $polls = Poll::query()
+            ->withCount('votes')
+            ->orderByDesc('id')
+            ->get()
+            ->map(static fn (Poll $poll): array => [
+                'id' => $poll->id,
+                'title' => $poll->title,
+                'votes_count' => (int) $poll->votes_count,
+                'closes_at' => $poll->closes_at?->toISOString(),
+                'closed_at' => $poll->closed_at?->toISOString(),
+                'is_closed' => $poll->isClosed(),
+            ])
+            ->values()
+            ->all();
+
+        return response()->json($polls);
+    }
+
     public function store(StorePollRequest $request): JsonResponse
     {
         $validated = $request->validated();
@@ -47,7 +67,10 @@ class PollController extends Controller
             return $poll;
         });
 
-        return response()->json($this->pollPayload->toArray($poll), 201);
+        $payload = $this->pollPayload->toArray($poll);
+        $this->pollUpdatedNotifier->notify($payload, 'created');
+
+        return response()->json($payload, 201);
     }
 
     public function show(Poll $poll, Request $request): JsonResponse
@@ -124,7 +147,7 @@ class PollController extends Controller
         $broadcastPayload = $this->pollPayload->toArray($updatedPoll);
 
         if ($voteOutcome['was_closed_now']) {
-            $this->pollUpdatedNotifier->notify($broadcastPayload);
+            $this->pollUpdatedNotifier->notify($broadcastPayload, 'closed');
         }
 
         if ($voteOutcome['is_closed']) {

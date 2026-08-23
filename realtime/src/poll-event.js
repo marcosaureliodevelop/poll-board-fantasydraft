@@ -2,6 +2,8 @@ function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const pollChangeTypes = new Set(['created', 'closed', 'updated']);
+
 export function normalizePollId(value) {
   const normalized = typeof value === 'string' ? value.trim() : value;
 
@@ -49,6 +51,20 @@ export function parsePollUpdatedEvent(body) {
   };
 }
 
+export function parsePollChangeType(body) {
+  if (!isPlainObject(body)) {
+    throw new TypeError('The event body must be a JSON object.');
+  }
+
+  const changeType = body.change_type ?? body.changeType ?? 'updated';
+
+  if (typeof changeType !== 'string' || !pollChangeTypes.has(changeType)) {
+    throw new TypeError('change_type must be created, closed or updated.');
+  }
+
+  return changeType;
+}
+
 export function parseSubscription(message) {
   if (!isPlainObject(message)) {
     throw new TypeError('The WebSocket message must be a JSON object.');
@@ -65,4 +81,12 @@ export function parseSubscription(message) {
   }
 
   return pollId;
+}
+
+export function parsePollListSubscription(message) {
+  if (!isPlainObject(message)) {
+    throw new TypeError('The WebSocket message must be a JSON object.');
+  }
+
+  return message.type === 'poll.list.subscribe' || message.type === 'poll-list.subscribe';
 }

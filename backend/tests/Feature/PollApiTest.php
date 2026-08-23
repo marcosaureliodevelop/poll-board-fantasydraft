@@ -30,6 +30,7 @@ class PollApiTest extends TestCase
     {
         $poll = Poll::factory()->create();
 
+        $this->getJson('/api/polls')->assertUnauthorized();
         $this->getJson("/api/polls/{$poll->id}")->assertUnauthorized();
         $this->postJson('/api/polls', [])->assertUnauthorized();
         $this->postJson("/api/polls/{$poll->id}/vote", [])->assertUnauthorized();
@@ -157,6 +158,7 @@ class PollApiTest extends TestCase
                 && $request->url() === 'http://realtime.test/events/poll-updated'
                 && $request->hasHeader('Authorization', 'Bearer relay-secret')
                 && $request['poll_id'] === $poll->id
+                && $request['change_type'] === 'updated'
                 && $request['poll']['id'] === $poll->id
                 && $request['poll']['results_version'] === 1
                 && $request['poll']['options'][0]['id'] === $option->id
@@ -184,6 +186,10 @@ class PollApiTest extends TestCase
             'position' => 1,
         ]);
 
+        config()->set('services.realtime.webhook_url', 'http://realtime.test/events/poll-updated');
+        Http::fake([
+            'http://realtime.test/events/poll-updated' => Http::response(['delivered' => 1], 202),
+        ]);
         Sanctum::actingAs(User::factory()->create(), ['*']);
 
         $this->postJson("/api/polls/{$poll->id}/vote", ['option_id' => $option->id])
@@ -195,6 +201,12 @@ class PollApiTest extends TestCase
         $this->assertNotNull($poll->closed_at);
         $this->assertSame(1, $poll->results_version);
         $this->assertDatabaseCount('votes', 0);
+        Http::assertSent(function (ClientRequest $request) use ($poll): bool {
+            return $request->method() === 'POST'
+                && $request['poll_id'] === $poll->id
+                && $request['change_type'] === 'closed'
+                && $request['poll']['is_closed'] === true;
+        });
     }
 
     public function test_the_scheduler_closes_expired_polls(): void
@@ -262,4 +274,105 @@ class PollApiTest extends TestCase
         $this->assertDatabaseCount('votes', 2);
     }
 
+
+    public function test_an_authenticated_user_can_list_static_poll_summaries(): void
+    {
+        $openPoll = Poll::factory()->create([
+            'title' => 'Enquete aberta',
+            'closes_at' => now()->addHour(),
+        ]);
+        $closedPoll = Poll::factory()->create([
+            'title' => 'Enquete encerrada',
+            'closes_at' => now()->subMinute(),
+        ]);
+        $option = PollOption::factory()->create([
+            'poll_id' => $openPoll->id,
+            'position' => 1,
+        ]);
+        $closedOption = PollOption::factory()->create([
+            'poll_id' => $closedPoll->id,
+            'position' => 1,
+        ]);
+        $user = User::factory()->create();
+
+        Vote::query()->create([
+            'poll_id' => $openPoll->id,
+            'poll_option_id' => $option->id,
+            'user_id' => $user->id,
+            'voter_key' => 'aa93beca-0670-4b0d-aad9-6f10e67446b3',
+        ]);
+        Vote::query()->create([
+            'poll_id' => $openPoll->id,
+            'poll_option_id' => $option->id,
+            'user_id' => $user->id,
+            'voter_key' => '1be9d40d-0244-424c-b488-dfa570be2cf4',
+        ]);
+        Vote::query()->create([
+            'poll_id' => $closedPoll->id,
+            'poll_option_id' => $closedOption->id,
+            'user_id' => $user->id,
+            'voter_key' => 'bf6532a6-087f-4277-9c33-9eac911302f8',
+        ]);
+
+        Sanctum::actingAs($user, ['*']);
+
+        $this->getJson('/api/polls')
+            ->assertOk()
+            ->assertJsonCount(2)
+            ->assertJsonPath('0.id', $closedPoll->id)
+            ->assertJsonPath('0.title', 'Enquete encerrada')
+            ->assertJsonPath('0.is_closed', true)
+            ->assertJsonPath('0.votes_count', 1)
+            ->assertJsonPath('1.id', $openPoll->id)
+            ->assertJsonPath('1.is_closed', false)
+            ->assertJsonPath('1.votes_count', 2)
+            ->assertJsonMissingPath('data');
+    }
+
+    public function test_creating_a_poll_forwards_a_created_lifecycle_event_to_the_relay(): void
+    {
+        config()->set('services.realtime.webhook_url', 'http://realtime.test/events/poll-updated');
+        Http::fake([
+            'http://realtime.test/events/poll-updated' => Http::response(['delivered' => 1], 202),
+        ]);
+        $user = User::factory()->create();
+        $token = $user->createToken('feature-test')->plainTextToken;
+
+        $this->withToken($token)->postJson('/api/polls', [
+            'title' => 'Enquete publicada agora',
+            'duration_minutes' => 30,
+            'options' => [
+                ['label' => 'Sim'],
+                ['label' => 'Não'],
+            ],
+        ])->assertCreated();
+
+        Http::assertSent(function (ClientRequest $request): bool {
+            return $request->method() === 'POST'
+                && $request->url() === 'http://realtime.test/events/poll-updated'
+                && $request['change_type'] === 'created'
+                && $request['poll']['title'] === 'Enquete publicada agora'
+                && $request['poll']['is_closed'] === false
+                && $request['poll']['options'][0]['votes_count'] === 0;
+        });
+    }
+
+    public function test_the_scheduler_forwards_a_closed_lifecycle_event_to_the_relay(): void
+    {
+        $poll = Poll::factory()->create(['closes_at' => now()->subMinute()]);
+        config()->set('services.realtime.webhook_url', 'http://realtime.test/events/poll-updated');
+        Http::fake([
+            'http://realtime.test/events/poll-updated' => Http::response(['delivered' => 1], 202),
+        ]);
+
+        $this->artisan('polls:close-expired')->assertSuccessful();
+
+        Http::assertSent(function (ClientRequest $request) use ($poll): bool {
+            return $request->method() === 'POST'
+                && $request->url() === 'http://realtime.test/events/poll-updated'
+                && $request['change_type'] === 'closed'
+                && $request['poll_id'] === $poll->id
+                && $request['poll']['is_closed'] === true;
+        });
+    }
 }

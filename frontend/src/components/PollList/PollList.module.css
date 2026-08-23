@@ -1,0 +1,153 @@
+.panel {
+  min-height: 26rem;
+  padding: clamp(1.35rem, 3vw, 2.25rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.4rem;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--brand);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.heading h2 {
+  margin: 0.22rem 0 0;
+  color: var(--ink-strong);
+  font-size: clamp(1.45rem, 3vw, 1.9rem);
+  letter-spacing: -0.045em;
+}
+
+.headingActions {
+  display: grid;
+  justify-items: end;
+  gap: 0.5rem;
+}
+
+.count {
+  display: grid;
+  min-width: 2rem;
+  min-height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--brand-subtle);
+  color: var(--brand);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+
+.refreshTimer {
+  max-width: 12rem;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: right;
+}
+
+.list {
+  display: grid;
+  gap: 0.7rem;
+  padding: 0;
+  margin: 0;
+}
+
+.list li {
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  width: 100%;
+  gap: 0.55rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: white;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.item:hover,
+.item:focus-visible {
+  border-color: #aabcf6;
+  box-shadow: 0 0.45rem 1.3rem rgb(22 37 74 / 8%);
+  outline: none;
+  transform: translateY(-1px);
+}
+
+.item strong {
+  color: var(--ink-strong);
+  font-size: 0.96rem;
+  line-height: 1.35;
+}
+
+.open,
+.closed {
+  width: fit-content;
+  font-size: 0.66rem;
+  font-weight: 850;
+  letter-spacing: 0.1em;
+}
+
+.open {
+  color: var(--success);
+}
+
+.closed {
+  color: var(--danger);
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.deadline {
+  margin-left: auto;
+  color: var(--ink);
+}
+
+.message {
+  margin: 3.8rem auto;
+  color: var(--ink-muted);
+  line-height: 1.5;
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .headingActions {
+    justify-items: end;
+  }
+
+  .refreshTimer {
+    max-width: 8.5rem;
+  }
+
+  .deadline {
+    width: 100%;
+    margin-left: 0;
+  }
+}

@@ -1,5 +1,9 @@
 import { apiRequest } from './client';
 
+export function fetchPolls() {
+  return apiRequest('/polls');
+}
+
 export function fetchPoll(pollId) {
   return apiRequest(`/polls/${pollId}`);
 }

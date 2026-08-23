@@ -44,7 +44,7 @@
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(17rem, 0.74fr) minmax(0, 1.26fr);
+  grid-template-columns: minmax(0, 1.26fr) minmax(17rem, 0.74fr);
   align-items: start;
   gap: clamp(1.25rem, 3.4vw, 3.25rem);
 }
@@ -56,6 +56,11 @@
 
 .viewer {
   min-width: 0;
+}
+
+.detailViewer {
+  width: min(100%, 54rem);
+  margin: 0 auto;
 }
 
 @media (max-width: 800px) {
